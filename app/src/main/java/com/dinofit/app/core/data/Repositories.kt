@@ -109,7 +109,11 @@ interface WorkoutRepository {
     suspend fun finishSession(sessionId: Long): WorkoutSession?
     suspend fun discardSession(sessionId: Long)
     suspend fun deleteSession(sessionId: Long)
-    suspend fun createCustomExercise(name: String, group: MuscleGroup): String
+    suspend fun createCustomExercise(name: String, group: MuscleGroup, bodyweight: Boolean = false): String
+    suspend fun updateCustomExercise(id: String, name: String, group: MuscleGroup, bodyweight: Boolean)
+    /** Supprime un exercice perso ; renvoie false s'il est utilisé dans une séance (il est alors gardé). */
+    suspend fun deleteCustomExercise(id: String): Boolean
+    suspend fun updateNote(sessionId: Long, note: String)
     suspend fun lastPerformance(exerciseId: String): List<WorkoutSet>
 
     val templates: Flow<List<WorkoutTemplate>>
@@ -210,11 +214,22 @@ internal class OfflineFirstWorkoutRepository @Inject constructor(
 
     override suspend fun deleteSession(sessionId: Long) = workoutDao.deleteSession(sessionId)
 
-    override suspend fun createCustomExercise(name: String, group: MuscleGroup): String {
+    override suspend fun createCustomExercise(name: String, group: MuscleGroup, bodyweight: Boolean): String {
         val id = "c-" + UUID.randomUUID().toString().take(8)
-        customDao.insert(CustomExerciseEntity(id, name.trim(), group.name))
+        customDao.insert(CustomExerciseEntity(id, name.trim(), group.name, bodyweight))
         return id
     }
+
+    override suspend fun updateCustomExercise(id: String, name: String, group: MuscleGroup, bodyweight: Boolean) =
+        customDao.insert(CustomExerciseEntity(id, name.trim(), group.name, bodyweight))
+
+    override suspend fun deleteCustomExercise(id: String): Boolean {
+        if (workoutDao.countSetsOfExercise(id) > 0) return false
+        customDao.delete(id)
+        return true
+    }
+
+    override suspend fun updateNote(sessionId: Long, note: String) = workoutDao.updateNote(sessionId, note.take(1000))
 
     override suspend fun lastPerformance(exerciseId: String): List<WorkoutSet> =
         workoutDao.lastPerformance(exerciseId).map { WorkoutSet(it.id, it.weightKg, it.reps, it.done) }
@@ -224,6 +239,8 @@ private fun CustomExerciseEntity.toModel() = Exercise(
     id = id,
     name = name,
     group = runCatching { MuscleGroup.valueOf(muscleGroup) }.getOrDefault(MuscleGroup.CUSTOM),
+    bodyweight = bodyweight,
+    custom = true,
 )
 
 private fun SessionWithSets.toModel(exercises: Map<String, Exercise>): WorkoutSession = WorkoutSession(
@@ -231,6 +248,7 @@ private fun SessionWithSets.toModel(exercises: Map<String, Exercise>): WorkoutSe
     startedAt = session.startedAt,
     durationMin = session.durationMin,
     finished = session.finished,
+    note = session.note,
     entries = sets.groupBy { it.exerciseOrder }.toSortedMap().map { (order, rows) ->
         val first = rows.first()
         ExerciseEntry(

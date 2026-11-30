@@ -29,6 +29,8 @@ data class Exercise(
     val name: String,
     val group: MuscleGroup,
     val bodyweight: Boolean = false,
+    /** Créé par l'utilisateur (modifiable, supprimable). */
+    val custom: Boolean = false,
 )
 
 data class WorkoutSet(
@@ -50,6 +52,7 @@ data class WorkoutSession(
     val durationMin: Int,
     val finished: Boolean,
     val entries: List<ExerciseEntry>,
+    val note: String = "",
 )
 
 /** [id] correspond à l'image res/drawable-nodpi/dino_<id>.png ; [latin] sert à relier un fait à un rang. */

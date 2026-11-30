@@ -152,6 +152,7 @@ internal fun HomeScreen(
                 state.recentSessions,
                 "Aucune séance pour l'instant. Tes 5 premières tonnes réveillent ton fossile.",
                 onDelete = { onAction(HomeAction.DeleteSession(it)) },
+                onSaveNote = { id, note -> onAction(HomeAction.SaveNote(id, note)) },
             )
             Spacer(Modifier.height(12.dp))
             PillButton(

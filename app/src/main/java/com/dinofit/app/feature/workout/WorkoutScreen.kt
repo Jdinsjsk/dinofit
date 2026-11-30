@@ -139,6 +139,8 @@ internal fun WorkoutScreen(
         WorkoutUiState.Loading -> Unit
         is WorkoutUiState.Idle -> IdleContent(
             state,
+            customExercises = exercises.filter { it.custom },
+            existingNames = exercises.map { it.name.lowercase() }.toSet(),
             onStart = { onAction(WorkoutAction.Start); showPicker = true },
             onDelete = { onAction(WorkoutAction.DeleteSession(it)) },
             onAction = onAction,
@@ -151,14 +153,25 @@ internal fun WorkoutScreen(
             exercises = exercises,
             onDismiss = { showPicker = false },
             onPick = { onAction(WorkoutAction.AddExercise(it)); showPicker = false },
-            onCreate = { name, group -> onAction(WorkoutAction.CreateExercise(name, group)); showPicker = false },
+            onCreate = { name, group, bw -> onAction(WorkoutAction.CreateExercise(name, group, bw)); showPicker = false },
+            onEdit = { ex, name, group, bw -> onAction(WorkoutAction.EditExercise(ex.id, name, group, bw)) },
+            onDeleteExercise = { ex -> onAction(WorkoutAction.DeleteExercise(ex.id, ex.name)) },
         )
     }
 }
 
 @Composable
-private fun IdleContent(state: WorkoutUiState.Idle, onStart: () -> Unit, onDelete: (Long) -> Unit, onAction: (WorkoutAction) -> Unit) {
+private fun IdleContent(
+    state: WorkoutUiState.Idle,
+    customExercises: List<Exercise>,
+    existingNames: Set<String>,
+    onStart: () -> Unit,
+    onDelete: (Long) -> Unit,
+    onAction: (WorkoutAction) -> Unit,
+) {
     var templateToDelete by remember { mutableStateOf<TemplateUi?>(null) }
+    var creating by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<Exercise?>(null) }
     var showAll by remember { mutableStateOf(false) }
     val n = state.history.size
     Column(
@@ -205,6 +218,18 @@ private fun IdleContent(state: WorkoutUiState.Idle, onStart: () -> Unit, onDelet
                 }
             }
         }
+        Panel(title = "Mes exercices") {
+            Text(
+                if (customExercises.isEmpty()) "Un exercice manque dans la liste ? Crée-le ici, il sera ensuite proposé dans toutes tes séances."
+                else "Tes exercices créés. Touche-en un pour le renommer, changer son groupe ou le supprimer.",
+                style = DinoType.Small.copy(fontSize = DinoType.Body.fontSize.times(0.93f)), color = DinoColors.InkDim,
+            )
+            customExercises.forEachIndexed { i, ex ->
+                if (i > 0) HorizontalDivider(color = DinoColors.Line) else Spacer(Modifier.height(6.dp))
+                CustomExerciseRow(ex) { editing = ex }
+            }
+            DashedButton("Créer un exercice") { creating = true }
+        }
         Panel(title = "Comment le rang est calculé", outlined = true) {
             Text(
                 "Pour chaque série : poids × répétitions. Pour les exercices au poids du corps (tractions, dips, pompes…), ton poids s'ajoute au lest. " +
@@ -218,6 +243,7 @@ private fun IdleContent(state: WorkoutUiState.Idle, onStart: () -> Unit, onDelet
                 "Ton historique apparaîtra ici après ta première séance. Appuie sur une séance pour voir son détail.",
                 onDelete = onDelete,
                 onMakeTemplate = { name, ids -> onAction(WorkoutAction.SaveTemplate(name, ids)) },
+                onSaveNote = { id, note -> onAction(WorkoutAction.SaveNote(id, note)) },
             )
             if (!showAll && n > 6) {
                 DashedButton("Voir les ${n - 6} séances précédentes") { showAll = true }
@@ -226,6 +252,38 @@ private fun IdleContent(state: WorkoutUiState.Idle, onStart: () -> Unit, onDelet
     }
     templateToDelete?.let { t ->
         TemplateDeleteDialog(t, onConfirm = { onAction(WorkoutAction.DeleteTemplate(t.id)); templateToDelete = null }, onDismiss = { templateToDelete = null })
+    }
+    if (creating) {
+        ExerciseFormDialog(
+            existingNames = existingNames, addsToSession = false,
+            onSave = { name, group, bw -> onAction(WorkoutAction.CreateExercise(name, group, bw, addToSession = false)); creating = false },
+            onDismiss = { creating = false },
+        )
+    }
+    editing?.let { ex ->
+        ExerciseFormDialog(
+            editing = ex, existingNames = existingNames, addsToSession = false,
+            onSave = { name, group, bw -> onAction(WorkoutAction.EditExercise(ex.id, name, group, bw)); editing = null },
+            onDelete = { onAction(WorkoutAction.DeleteExercise(ex.id, ex.name)); editing = null },
+            onDismiss = { editing = null },
+        )
+    }
+}
+
+@Composable
+private fun CustomExerciseRow(ex: Exercise, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().pressClickable(onClickLabel = "Modifier ${ex.name}", onClick = onClick).padding(vertical = 12.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(ex.name, style = DinoType.Body, color = DinoColors.Ink)
+            Text(
+                (if (ex.group == MuscleGroup.CUSTOM) "Autre" else ex.group.label) + if (ex.bodyweight) ", au poids du corps" else "",
+                style = DinoType.Small, color = DinoColors.InkFaint,
+            )
+        }
+        Icon(NavIcons.Edit, contentDescription = null, tint = DinoColors.InkFaint, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -266,6 +324,7 @@ private fun ActiveContent(state: WorkoutUiState.Active, onAction: (WorkoutAction
         }
         state.entries.forEach { entry -> key(entry.order) { ExerciseCard(entry, onAction) } }
         PillButton("Ajouter un exercice", onClick = onOpenPicker, big = true, modifier = Modifier.fillMaxWidth())
+        SessionNoteField(state.sessionId, state.note) { onAction(WorkoutAction.UpdateNote(it)) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             PillButton("Abandonner", onClick = { confirmDiscard = true }, style = PillStyle.Danger)
             PillButton(
@@ -285,6 +344,28 @@ private fun ActiveContent(state: WorkoutUiState.Active, onAction: (WorkoutAction
             confirmButton = { TextButton(onClick = { onAction(WorkoutAction.Discard); confirmDiscard = false }) { Text("Abandonner", color = DinoColors.Lava) } },
             dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Continuer la séance") } },
             containerColor = DinoColors.Bg,
+        )
+    }
+}
+
+/** Note de la séance en cours, enregistrée à chaque frappe comme les séries. */
+@Composable
+private fun SessionNoteField(sessionId: Long, initial: String, onChange: (String) -> Unit) {
+    var text by remember(sessionId) { mutableStateOf(initial) }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(DinoColors.Card).padding(16.dp),
+    ) {
+        Text("Notes de la séance", style = DinoType.Title.copy(fontSize = DinoType.Title.fontSize.times(0.95f)), color = DinoColors.Ink)
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it.take(1000); onChange(text) },
+            placeholder = { Text("Forme du jour, réglage du banc, douleur, objectif de la prochaine fois…", style = DinoType.Small) },
+            minLines = 2, maxLines = 6,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = DinoColors.Amber, unfocusedBorderColor = DinoColors.Line, cursorColor = DinoColors.Amber,
+                focusedContainerColor = DinoColors.Bg, unfocusedContainerColor = DinoColors.Bg,
+            ),
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         )
     }
 }
@@ -413,10 +494,15 @@ private fun ExercisePickerSheet(
     exercises: List<Exercise>,
     onDismiss: () -> Unit,
     onPick: (String) -> Unit,
-    onCreate: (String, MuscleGroup) -> Unit,
+    onCreate: (String, MuscleGroup, Boolean) -> Unit,
+    onEdit: (Exercise, String, MuscleGroup, Boolean) -> Unit,
+    onDeleteExercise: (Exercise) -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
     var group by remember { mutableStateOf<MuscleGroup?>(null) }
+    var creating by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<Exercise?>(null) }
+    val existingNames = remember(exercises) { exercises.map { it.name.lowercase() }.toSet() }
     val q = query.trim().lowercase()
     val filtered = exercises.filter { (group == null || it.group == group) && (q.isEmpty() || it.name.lowercase().contains(q)) }
     val canCreate = q.isNotEmpty() && exercises.none { it.name.lowercase() == q }
@@ -427,7 +513,10 @@ private fun ExercisePickerSheet(
         containerColor = DinoColors.Bg,
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
-            Text("Ajouter un exercice", style = DinoType.Title.copy(fontSize = DinoType.Title.fontSize.times(1.1f)), color = DinoColors.Ink)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Ajouter un exercice", style = DinoType.Title.copy(fontSize = DinoType.Title.fontSize.times(1.1f)), color = DinoColors.Ink, modifier = Modifier.weight(1f))
+                PillButton("Créer un exercice", onClick = { creating = true }, style = PillStyle.Ghost)
+            }
             OutlinedTextField(
                 value = query, onValueChange = { query = it },
                 placeholder = { Text("Rechercher un exercice") }, singleLine = true,
@@ -438,11 +527,11 @@ private fun ExercisePickerSheet(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                MuscleGroup.entries.filter { it != MuscleGroup.CUSTOM }.forEach { g ->
+                MuscleGroup.entries.filter { g -> g != MuscleGroup.CUSTOM || exercises.any { it.group == g } }.forEach { g ->
                     FilterChip(
                         selected = group == g,
                         onClick = { group = if (group == g) null else g },
-                        label = { Text(g.label, style = DinoType.Small) },
+                        label = { Text(if (g == MuscleGroup.CUSTOM) "Autre" else g.label, style = DinoType.Small) },
                         colors = FilterChipDefaults.filterChipColors(
                             containerColor = DinoColors.Card, labelColor = DinoColors.InkDim,
                             selectedContainerColor = DinoColors.Ink, selectedLabelColor = DinoColors.Bg,
@@ -453,12 +542,23 @@ private fun ExercisePickerSheet(
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp).padding(top = 6.dp, bottom = 16.dp)) {
                 items(filtered, key = { it.id }) { ex ->
                     HorizontalDivider(color = DinoColors.Line)
-                    PickRow(ex.name, ex.group.label) { onPick(ex.id) }
+                    if (ex.custom) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f)) {
+                                PickRow(ex.name, "Perso${if (ex.group != MuscleGroup.CUSTOM) ", " + ex.group.label else ""}") { onPick(ex.id) }
+                            }
+                            IconButton(onClick = { editing = ex }) {
+                                Icon(NavIcons.Edit, contentDescription = "Modifier ${ex.name}", tint = DinoColors.InkFaint, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    } else {
+                        PickRow(ex.name, ex.group.label) { onPick(ex.id) }
+                    }
                 }
                 if (canCreate) {
                     item {
                         HorizontalDivider(color = DinoColors.Line)
-                        PickRow("Créer « ${query.trim()} »", "Exercice perso") { onCreate(query.trim(), group ?: MuscleGroup.CUSTOM) }
+                        PickRow("Créer « ${query.trim()} »", "Nouvel exercice") { creating = true }
                     }
                 }
                 if (filtered.isEmpty() && !canCreate) {
@@ -466,6 +566,21 @@ private fun ExercisePickerSheet(
                 }
             }
         }
+    }
+    if (creating) {
+        ExerciseFormDialog(
+            initialName = query.trim(), initialGroup = group, existingNames = existingNames, addsToSession = true,
+            onSave = { name, g, bw -> creating = false; onCreate(name, g, bw) },
+            onDismiss = { creating = false },
+        )
+    }
+    editing?.let { ex ->
+        ExerciseFormDialog(
+            editing = ex, existingNames = existingNames, addsToSession = false,
+            onSave = { name, g, bw -> onEdit(ex, name, g, bw); editing = null },
+            onDelete = { onDeleteExercise(ex); editing = null },
+            onDismiss = { editing = null },
+        )
     }
 }
 

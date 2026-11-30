@@ -14,6 +14,8 @@ data class SessionEntity(
     val startedAt: Long,
     val durationMin: Int = 0,
     val finished: Boolean = false,
+    /** Note libre (forme du jour, réglages machine…). */
+    val note: String = "",
 )
 
 @Entity(
@@ -51,6 +53,8 @@ data class CustomExerciseEntity(
     @PrimaryKey val id: String,
     val name: String,
     val muscleGroup: String,
+    /** Exercice au poids du corps : le poids de l'utilisateur s'ajoute au lest. */
+    val bodyweight: Boolean = false,
 )
 
 data class SessionWithSets(

@@ -46,6 +46,7 @@ sealed interface WorkoutUiState {
         val entries: List<ActiveEntry>,
         val tonnage: String,
         val validatedSets: Int,
+        val note: String,
     ) : WorkoutUiState
 }
 
@@ -61,7 +62,14 @@ sealed interface WorkoutEvent {
 sealed interface WorkoutAction {
     data object Start : WorkoutAction
     data class AddExercise(val exerciseId: String) : WorkoutAction
-    data class CreateExercise(val name: String, val group: MuscleGroup) : WorkoutAction
+    /** Crée un exercice perso ; [addToSession] l'ajoute aussitôt à la séance en cours. */
+    data class CreateExercise(val name: String, val group: MuscleGroup, val bodyweight: Boolean, val addToSession: Boolean = true) : WorkoutAction
+    data class EditExercise(val id: String, val name: String, val group: MuscleGroup, val bodyweight: Boolean) : WorkoutAction
+    data class DeleteExercise(val id: String, val name: String) : WorkoutAction
+    /** Note de la séance en cours. */
+    data class UpdateNote(val note: String) : WorkoutAction
+    /** Note d'une séance de l'historique. */
+    data class SaveNote(val sessionId: Long, val note: String) : WorkoutAction
     data class AddSet(val exerciseOrder: Int) : WorkoutAction
     data class UpdateSet(val setId: Long, val weightKg: Double, val reps: Int, val done: Boolean) : WorkoutAction
     data class RemoveExercise(val exerciseOrder: Int) : WorkoutAction
@@ -109,6 +117,7 @@ class WorkoutViewModel @Inject constructor(
                 },
                 tonnage = Formats.tonnage(FitnessMath.sessionTonnage(active, profile)),
                 validatedSets = FitnessMath.sessionSets(active),
+                note = active.note,
             )
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WorkoutUiState.Loading)
@@ -135,10 +144,30 @@ class WorkoutViewModel @Inject constructor(
             when (action) {
                 WorkoutAction.Start -> if (active == null) workoutRepository.startSession()
                 is WorkoutAction.AddExercise -> active?.let { workoutRepository.addExercise(it.sessionId, action.exerciseId) }
-                is WorkoutAction.CreateExercise -> active?.let {
-                    val id = workoutRepository.createCustomExercise(action.name, action.group)
-                    workoutRepository.addExercise(it.sessionId, id)
+                is WorkoutAction.CreateExercise -> {
+                    val name = action.name.trim()
+                    val existing = exercises.value.firstOrNull { it.name.equals(name, ignoreCase = true) }
+                    if (existing != null) {
+                        _events.send(WorkoutEvent.Message("« ${existing.name} » existe déjà, il a été ajouté"))
+                        if (action.addToSession) active?.let { workoutRepository.addExercise(it.sessionId, existing.id) }
+                    } else {
+                        val id = workoutRepository.createCustomExercise(name, action.group, action.bodyweight)
+                        if (action.addToSession) active?.let { workoutRepository.addExercise(it.sessionId, id) }
+                        _events.send(WorkoutEvent.Message("Exercice « $name » créé"))
+                    }
                 }
+                is WorkoutAction.EditExercise -> {
+                    workoutRepository.updateCustomExercise(action.id, action.name, action.group, action.bodyweight)
+                    _events.send(WorkoutEvent.Message("Exercice modifié"))
+                }
+                is WorkoutAction.DeleteExercise -> _events.send(
+                    WorkoutEvent.Message(
+                        if (workoutRepository.deleteCustomExercise(action.id)) "« ${action.name} » supprimé"
+                        else "« ${action.name} » est utilisé dans tes séances, il est gardé pour ne pas les abîmer",
+                    ),
+                )
+                is WorkoutAction.UpdateNote -> active?.let { workoutRepository.updateNote(it.sessionId, action.note) }
+                is WorkoutAction.SaveNote -> workoutRepository.updateNote(action.sessionId, action.note)
                 is WorkoutAction.AddSet -> active?.let { workoutRepository.addSet(it.sessionId, action.exerciseOrder) }
                 is WorkoutAction.UpdateSet -> workoutRepository.updateSet(action.setId, action.weightKg, action.reps, action.done)
                 is WorkoutAction.RemoveExercise -> active?.let { workoutRepository.removeExercise(it.sessionId, action.exerciseOrder) }

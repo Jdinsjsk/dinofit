@@ -11,7 +11,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         WalkEntity::class, WalkPointEntity::class, MealEntity::class,
         FavoriteMealEntity::class, TemplateEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class DinoFitDatabase : RoomDatabase() {
@@ -64,5 +64,13 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
             "CREATE TABLE IF NOT EXISTS `workout_templates` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
                 "`name` TEXT NOT NULL, `exerciseIds` TEXT NOT NULL)",
         )
+    }
+}
+
+/** v4 → v5 : notes de séance et exercices perso au poids du corps. */
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `sessions` ADD COLUMN `note` TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE `custom_exercises` ADD COLUMN `bodyweight` INTEGER NOT NULL DEFAULT 0")
     }
 }

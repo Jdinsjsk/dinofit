@@ -31,6 +31,12 @@ interface WorkoutDao {
     @Query("DELETE FROM sessions WHERE id = :id")
     suspend fun deleteSession(id: Long)
 
+    @Query("UPDATE sessions SET note = :note WHERE id = :id")
+    suspend fun updateNote(id: Long, note: String)
+
+    @Query("SELECT COUNT(*) FROM sets WHERE exerciseId = :exerciseId")
+    suspend fun countSetsOfExercise(exerciseId: String): Int
+
     @Insert
     suspend fun insertSets(sets: List<SetEntity>)
 
@@ -101,6 +107,9 @@ interface CustomExerciseDao {
 
     @Query("SELECT * FROM custom_exercises ORDER BY name")
     suspend fun allNow(): List<CustomExerciseEntity>
+
+    @Query("DELETE FROM custom_exercises WHERE id = :id")
+    suspend fun delete(id: String)
 }
 
 @Dao

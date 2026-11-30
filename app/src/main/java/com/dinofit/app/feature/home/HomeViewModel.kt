@@ -60,6 +60,7 @@ sealed interface HomeUiState {
 sealed interface HomeAction {
     data class AddSteps(val steps: Int) : HomeAction
     data class DeleteSession(val sessionId: Long) : HomeAction
+    data class SaveNote(val sessionId: Long, val note: String) : HomeAction
     /** Permission accordée (ou pas nécessaire) : on écoute le podomètre en direct. */
     data object StartCounting : HomeAction
 }
@@ -144,6 +145,7 @@ class HomeViewModel @Inject constructor(
         when (action) {
             is HomeAction.AddSteps -> viewModelScope.launch { stepsRepository.addManual(action.steps) }
             is HomeAction.DeleteSession -> viewModelScope.launch { workoutRepository.deleteSession(action.sessionId) }
+            is HomeAction.SaveNote -> viewModelScope.launch { workoutRepository.updateNote(action.sessionId, action.note) }
             HomeAction.StartCounting -> startCounting()
         }
     }

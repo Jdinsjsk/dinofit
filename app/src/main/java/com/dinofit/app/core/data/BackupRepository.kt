@@ -78,6 +78,7 @@ class BackupRepository @Inject constructor(
                                 .put("id", "a${s.id}")
                                 .put("start", s.startedAt)
                                 .put("durationMin", s.durationMin)
+                                .put("note", s.note)
                                 .put(
                                     "exercises",
                                     JSONArray().apply {
@@ -102,7 +103,7 @@ class BackupRepository @Inject constructor(
                 JSONArray().apply {
                     customDao.allNow().forEach {
                         val group = runCatching { MuscleGroup.valueOf(it.muscleGroup) }.getOrDefault(MuscleGroup.CUSTOM)
-                        put(JSONObject().put("id", it.id).put("name", it.name).put("group", group.label).put("bw", false))
+                        put(JSONObject().put("id", it.id).put("name", it.name).put("group", group.label).put("bw", it.bodyweight))
                     }
                 },
             )
@@ -168,7 +169,7 @@ class BackupRepository @Inject constructor(
             root.optJSONArray("custom")?.objects()?.forEach { c ->
                 val id = c.optString("id").ifBlank { return@forEach }
                 val group = MuscleGroup.entries.firstOrNull { it.label == c.optString("group") } ?: MuscleGroup.CUSTOM
-                customDao.insert(CustomExerciseEntity(id, c.optString("name", id), group.name))
+                customDao.insert(CustomExerciseEntity(id, c.optString("name", id), group.name, c.optBoolean("bw", false)))
             }
 
             root.optJSONArray("sessions")?.objects()?.forEach { s ->
@@ -177,7 +178,10 @@ class BackupRepository @Inject constructor(
                 val exercises = s.optJSONArray("exercises")?.objects().orEmpty()
                 val sets = mutableListOf<SetEntity>()
                 val sessionId = workoutDao.insertSession(
-                    SessionEntity(startedAt = start, durationMin = s.num("durationMin").toInt(), finished = true),
+                    SessionEntity(
+                        startedAt = start, durationMin = s.num("durationMin").toInt(), finished = true,
+                        note = s.optString("note", "").take(1000),
+                    ),
                 )
                 exercises.forEachIndexed { order, e ->
                     e.optJSONArray("sets")?.objects().orEmpty()

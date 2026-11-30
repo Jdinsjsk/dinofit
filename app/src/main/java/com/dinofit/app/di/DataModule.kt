@@ -17,6 +17,7 @@ import com.dinofit.app.core.database.DinoFitDatabase
 import com.dinofit.app.core.database.MIGRATION_1_2
 import com.dinofit.app.core.database.MIGRATION_2_3
 import com.dinofit.app.core.database.MIGRATION_3_4
+import com.dinofit.app.core.database.MIGRATION_4_5
 import com.dinofit.app.core.database.FavoriteMealDao
 import com.dinofit.app.core.database.TemplateDao
 import com.dinofit.app.core.database.MealDao
@@ -42,7 +43,7 @@ object DatabaseModule {
     @Singleton
     fun database(@ApplicationContext context: Context): DinoFitDatabase =
         Room.databaseBuilder(context, DinoFitDatabase::class.java, "dinofit.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
             .build()
 
     @Provides fun workoutDao(db: DinoFitDatabase): WorkoutDao = db.workoutDao()

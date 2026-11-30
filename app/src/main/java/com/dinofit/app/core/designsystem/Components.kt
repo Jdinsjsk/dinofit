@@ -94,6 +94,7 @@ object NavIcons {
     val Profile = strokeIcon("M16 8a4 4 0 1 1-8 0a4 4 0 1 1 8 0z", "M4 21c1-4 4-6 8-6s7 2 8 6")
     val Close = strokeIcon("M6 6l12 12M18 6L6 18")
     val Check = strokeIcon("M5 12l5 5 9-10")
+    val Edit = strokeIcon("M4 20h4L19 9l-4-4L4 16v4z", "M13.5 6.5l4 4")
 }
 
 // ---------- Mise en page ----------
