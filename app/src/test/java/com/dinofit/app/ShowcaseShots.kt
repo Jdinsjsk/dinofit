@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -111,14 +112,18 @@ class ShowcaseShots {
     private val rank = FitnessMath.rankFor(tonnage)
     private val nextRank = DinoRanks.firstOrNull { it.level == rank.level + 1 }
 
-    private fun shot(name: String, wholeScreen: Boolean = false, millis: Long = 3_000, content: @Composable () -> Unit) {
+    private fun shot(name: String, wholeScreen: Boolean = false, millis: Long = 3_000, dialogOnly: Boolean = false, content: @Composable () -> Unit) {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             DinoFitTheme { Box(Modifier.fillMaxSize().background(DinoColors.Bg)) { content() } }
         }
         rule.mainClock.advanceTimeBy(millis)
         val path = "build/shots/$name.png"
-        if (wholeScreen) captureScreenRoboImage(path) else rule.onRoot().captureRoboImage(path)
+        when {
+            dialogOnly -> rule.onNode(isDialog()).captureRoboImage(path)
+            wholeScreen -> captureScreenRoboImage(path)
+            else -> rule.onRoot().captureRoboImage(path)
+        }
     }
 
     @Test fun s01_fact() = shot("01-fact", wholeScreen = true) {
@@ -183,7 +188,7 @@ class ShowcaseShots {
         )
     }
 
-    @Test fun s05_customExercise() = shot("05-custom-exercise", wholeScreen = true) {
+    @Test fun s05_customExercise() = shot("05-custom-exercise", dialogOnly = true) {
         ExerciseFormDialog(
             initialName = "Hip thrust machine", initialGroup = MuscleGroup.LEGS,
             existingNames = ExerciseCatalog.map { it.name.lowercase() }.toSet(), addsToSession = true,

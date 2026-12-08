@@ -4,6 +4,9 @@ on:
   push:
     branches: [shots]
 
+permissions:
+  contents: write
+
 jobs:
   shots:
     runs-on: ubuntu-latest
@@ -17,7 +20,12 @@ jobs:
       - name: Dessiner les écrans
         run: |
           chmod +x gradlew
-          ./gradlew testDebugUnitTest -Pshots --tests "com.dinofit.app.ShowcaseShots" --stacktrace
+          ./gradlew testDebugUnitTest -Pshots --tests "com.dinofit.app.ShowcaseShots" --stacktrace --continue || true
+      - name: Renvoyer les captures dans la branche
+        run: |
+          rm -rf shots-out && mkdir -p shots-out && cp app/build/shots/*.png shots-out/ || true
+          git config user.name "github-actions" && git config user.email "actions@github.com"
+          git add shots-out && git commit -m "Captures générées" && git push || echo "rien à envoyer"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
